@@ -1,0 +1,2 @@
+# Optional online neural speech engine. Requires internet during generation.
+edge-tts>=7.0

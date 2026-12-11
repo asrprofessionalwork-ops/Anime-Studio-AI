@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: anime-studio-ai-v21
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: ANIME_STUDIO_DEPLOYMENT_MODE
+        value: cloud-first-hybrid
+      - key: INFINITY_MODEL_URL
+        sync: false
+      - key: INFINITY_MODEL_NAME
+        sync: false
+      - key: COMFYUI_URL
+        sync: false
+      - key: COMFYUI_VIDEO_WORKFLOW
+        sync: false
+      - key: COMFYUI_VIDEO_TIMEOUT
+        value: 1800
+      - key: INFINITY_ALLOWED_ORIGINS
+        sync: false
