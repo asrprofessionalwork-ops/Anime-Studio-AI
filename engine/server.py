@@ -187,7 +187,7 @@ def ai_chat(req: AIChatRequest):
       'reasoning, writing, original stories, screenplays, anime, cartoons, short films, movie planning, characters, scene direction, '
       'image prompts, video workflows, posters, thumbnails, captions and production troubleshooting. Be candid about limitations. '
       'Do not claim to create media unless a studio tool actually did it. Preserve project continuity and use supplied project context. '
-      + ("You run on the user's self-hosted Infinity server; do not claim internet access unless a web-search tool is configured." if target['engine']=='self-hosted' else 'You run locally; do not claim internet access.'))
+      + ("You run on the user's self-hosted Infinity server; do not claim internet access unless a web-search tool is configured." if target['engine']=='openai-copatible' else 'You run locally; do not claim internet access.'))
     if req.project_context.strip():
         system += '\n\nCURRENT PROJECT CONTEXT (local user data):\n' + req.project_context[:12000]
     try:
