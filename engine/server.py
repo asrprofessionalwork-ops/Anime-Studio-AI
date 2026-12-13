@@ -140,39 +140,76 @@ class AIChatRequest(BaseModel):
 
 
 def _local_ai_target():
-    """Use a configured self-hosted OpenAI-compatible model endpoint, or detect local engines."""
+    """Find a configured remote model endpoint or an optional local engine."""
     hosted_url = os.getenv('INFINITY_MODEL_URL', '').strip().rstrip('/')
     hosted_model = os.getenv('INFINITY_MODEL_NAME', '').strip()
+    hosted_key = os.getenv('INFINITY_MODEL_API_KEY', '').strip()
+
     if hosted_url and hosted_model:
-        return {'engine':'self-hosted', 'base':hosted_url.removesuffix('/v1'), 'models':[hosted_model]}
+        if hosted_url.endswith('/v1'):
+            hosted_url = hosted_url[:-3]
+        return {
+            'engine': 'openai-compatible',
+            'base': hosted_url,
+            'models': [hosted_model],
+            'api_key': hosted_key
+        }
+
     targets = [
         ('ollama', 'http://127.0.0.1:11434'),
         ('llama.cpp', 'http://127.0.0.1:8080'),
     ]
+
     for name, base in targets:
         try:
             path = '/api/tags' if name == 'ollama' else '/v1/models'
-            req = urllib.request.Request(base + path, headers={'Accept':'application/json'})
+            req = urllib.request.Request(
+                base + path,
+                headers={'Accept': 'application/json'}
+            )
             with urllib.request.urlopen(req, timeout=1.2) as r:
                 data = json.loads(r.read().decode('utf-8'))
+
             if name == 'ollama':
-                models = [x.get('name') for x in data.get('models', []) if x.get('name')]
+                models = [
+                    x.get('name') for x in data.get('models', [])
+                    if x.get('name')
+                ]
             else:
-                models = [x.get('id') for x in data.get('data', []) if x.get('id')]
+                models = [
+                    x.get('id') for x in data.get('data', [])
+                    if x.get('id')
+                ]
+
             if models:
-                return {'engine':name, 'base':base, 'models':models}
+                return {
+                    'engine': name,
+                    'base': base,
+                    'models': models
+                }
         except Exception:
             pass
+
     return None
 
 
 @app.get('/api/ai/status')
 def local_ai_status():
     found = _local_ai_target()
-    return {'ok':True, 'available':bool(found), 'engine':found['engine'] if found else None,
-            'models':found['models'] if found else [], 'offline_only':found['engine'] != 'self-hosted' if found else False,
-            'message':'Self-hosted Infinity model ready.' if found and found['engine']=='self-hosted' else ('Local model ready.' if found else 'No Infinity model configured. Set INFINITY_MODEL_URL and INFINITY_MODEL_NAME on the server, or use optional browser offline mode.')}
+    remote = bool(found and found['engine'] == 'openai-compatible')
 
+    return {
+        'ok': True,
+        'available': bool(found),
+        'engine': found['engine'] if found else None,
+        'models': found['models'] if found else [],
+        'offline_only': bool(found and not remote),
+        'message': (
+            'Remote Infinity model ready.' if remote
+            else 'Local model ready.' if found
+            else 'No Infinity model configured. Set INFINITY_MODEL_URL and INFINITY_MODEL_NAME on the server.'
+        )
+    }
 
 @app.post('/api/ai/chat')
 def ai_chat(req: AIChatRequest):
@@ -187,7 +224,7 @@ def ai_chat(req: AIChatRequest):
       'reasoning, writing, original stories, screenplays, anime, cartoons, short films, movie planning, characters, scene direction, '
       'image prompts, video workflows, posters, thumbnails, captions and production troubleshooting. Be candid about limitations. '
       'Do not claim to create media unless a studio tool actually did it. Preserve project continuity and use supplied project context. '
-      + ("You run on the user's self-hosted Infinity server; do not claim internet access unless a web-search tool is configured." if target['engine']=='self-hosted' else 'You run locally; do not claim internet access.'))
+      + ("You run on the user's self-hosted Infinity server; do not claim internet access unless a web-search tool is configured." if target['engine']=='openai-compatible' else 'You run locally; do not claim internet access.'))
     if req.project_context.strip():
         system += '\n\nCURRENT PROJECT CONTEXT (local user data):\n' + req.project_context[:12000]
     try:
@@ -201,12 +238,30 @@ def ai_chat(req: AIChatRequest):
             answer=result.get('message',{}).get('content','')
             model=result.get('model',target['models'][0])
         else:
-            payload={'model':target['models'][0], 'messages':[{'role':'system','content':system}] + [{'role':m.role,'content':m.content[:12000]} for m in messages], 'temperature':0.65,'max_tokens':1800}
-            url=target['base']+'/v1/chat/completions'
-            with urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'},method='POST'),timeout=180) as r:
-                result=json.loads(r.read().decode())
-            answer=result.get('choices',[{}])[0].get('message',{}).get('content','')
-            model=target['models'][0]
+            payload = {
+                'model': target['models'][0],
+                'messages': [{'role': 'system', 'content': system}] +
+                    [{'role': m.role, 'content': m.content[:12000]} for m in messages],
+                'temperature': 0.65,
+                'max_tokens': 1800
+            }
+            headers = {'Content-Type': 'application/json'}
+            api_key = target.get('api_key', '')
+            if api_key:
+                headers['Authorization'] = 'Bearer ' + api_key
+
+            url = target['base'] + '/v1/chat/completions'
+            request = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode(),
+                headers=headers,
+                method='POST'
+            )
+            with urllib.request.urlopen(request, timeout=180) as r:
+                result = json.loads(r.read().decode())
+
+            answer = result.get('choices', [{}])[0].get('message', {}).get('content', '')
+            model = target['models'][0]
         if not answer.strip(): raise ValueError('The local model returned an empty response.')
         return {'ok':True,'assistant':'Infinity AI','engine':target['engine'],'model':model,'reply':answer}
     except urllib.error.URLError as e:
