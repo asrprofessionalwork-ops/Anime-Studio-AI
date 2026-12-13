@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Anime Studio AI — Made by Ayan Shaikh",
+  "short_name": "Anime Studio AI",
+  "description": "Create animated stories with Infinity AI. Made by Ayan Shaikh.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0d15",
+  "theme_color": "#10101a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/assets/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
